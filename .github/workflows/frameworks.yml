@@ -1,0 +1,122 @@
+# Framework compatibility of @execlave/sdk, run in public.
+#
+# This file lives in the Execlave monorepo under sdk-js/.github/ (where
+# GitHub does not run it) and is exported to the root of the public
+# execlave-ai/execlave-js-sdk repository with each release, where it runs:
+# on every release push, weekly (so a new framework release that breaks an
+# integration shows up here), and on demand.
+#
+# Each job runs one target of frameworks/matrix.json: the integration tests
+# in frameworks/tests against a real install of one framework version line
+# (the oldest and the newest each integration supports), with ESM and
+# CommonJS consumers and, where listed, a tsc type check. The Execlave API is
+# a local stand-in inside the tests; no secrets are used and no live service
+# is called. The report job publishes a table of the framework versions
+# actually installed to the run summary.
+name: Framework compatibility
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    # Mondays 05:47 UTC.
+    - cron: '47 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frameworks-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: List targets
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      targets: ${{ steps.list.outputs.targets }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - id: list
+        run: |
+          targets=$(node frameworks/run.mjs --list)
+          echo "targets=${targets}" >> "$GITHUB_OUTPUT"
+          echo "${targets}"
+
+  frameworks:
+    name: ${{ matrix.target }}
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.plan.outputs.targets) }}
+    env:
+      EXECLAVE_REPORT_DIR: ${{ github.workspace }}/compat-report
+      # Through the environment, not interpolated into the script.
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - name: Install SDK build dependencies
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Run target
+        run: node frameworks/run.mjs "$TARGET"
+      - name: Upload results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: compat-${{ matrix.target }}
+          path: compat-report/
+          if-no-files-found: warn
+          retention-days: 90
+
+  report:
+    name: Compatibility report
+    needs: [plan, frameworks]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: compat-*
+          path: compat-report
+      - name: Build report
+        # Each passing target wrote <target>.versions.json; a target with no
+        # file failed before or during its tests (see its job).
+        run: |
+          node -e '
+            const fs = require("fs"), path = require("path");
+            const rows = [];
+            for (const dir of fs.readdirSync("compat-report")) {
+              for (const f of fs.readdirSync(path.join("compat-report", dir))) {
+                if (!f.endsWith(".versions.json")) continue;
+                const r = JSON.parse(fs.readFileSync(path.join("compat-report", dir, f), "utf8"));
+                rows.push("| " + r.target + " | " + Object.entries(r.versions).map(([k, v]) => k + " " + v).join(", ") + " |");
+              }
+            }
+            rows.sort();
+            process.stdout.write("## Framework versions tested\n\n| Target | Installed |\n| --- | --- |\n" + rows.join("\n") + "\n");
+          ' > REPORT.md
+          cat REPORT.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: compatibility-report
+          path: REPORT.md
+          retention-days: 90
