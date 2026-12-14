@@ -1,0 +1,56 @@
+[
+  {
+    "id": "langchain-1.0",
+    "dependencies": {
+      "langchain": "~1.0.1",
+      "@langchain/core": "^1.1.0",
+      "zod": "^3.25.0"
+    },
+    "tests": ["langchain.test.mjs", "langchain.cjs.test.cjs"]
+  },
+  {
+    "id": "langchain-1",
+    "dependencies": {
+      "langchain": "^1.0.1",
+      "@langchain/core": "^1.0.1",
+      "zod": "^4.0.0"
+    },
+    "tests": ["langchain.test.mjs", "langchain.cjs.test.cjs"],
+    "typecheck": ["langchain.typecheck.ts"],
+    "docs": "frontend/app/[locale]/docs/integrations/langchain/examples.ts"
+  },
+  {
+    "id": "openai-agents-0.4",
+    "dependencies": {
+      "@openai/agents": "~0.4.0",
+      "zod": "^4.0.0"
+    },
+    "tests": ["openai-agents.test.mjs"]
+  },
+  {
+    "id": "openai-agents",
+    "dependencies": {
+      "@openai/agents": "^0.23.0",
+      "zod": "^4.0.0"
+    },
+    "tests": ["openai-agents.test.mjs"],
+    "typecheck": ["openai-agents.typecheck.ts"],
+    "docs": "frontend/app/[locale]/docs/integrations/openai-agents/examples.ts"
+  },
+  {
+    "id": "mcp-1.5",
+    "dependencies": {
+      "@modelcontextprotocol/sdk": "~1.5.0",
+      "zod": "^3.25.0"
+    },
+    "tests": ["mcp.test.mjs"]
+  },
+  {
+    "id": "mcp",
+    "dependencies": {
+      "@modelcontextprotocol/sdk": "^1.0.0",
+      "zod": "^3.25.0"
+    },
+    "tests": ["mcp.test.mjs"]
+  }
+]
